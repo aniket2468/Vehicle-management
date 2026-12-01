@@ -1,0 +1,7 @@
+# Master changelog: Liquibase runs each included file in order, once,
+# and records every applied changeset in the DATABASECHANGELOG table.
+# Rule: never edit a changeset that has already run; add a new file instead.
+databaseChangeLog: []
+# Phase 2 adds lines like:
+#  - include:
+#      file: db/changelog/changes/001-create-vehicle.yaml

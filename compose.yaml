@@ -1,0 +1,20 @@
+# Local development database. Start: docker compose up -d   Stop: docker compose down
+# Tests don't use this — Testcontainers starts its own throwaway Postgres.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vehicles
+      POSTGRES_USER: vehicles
+      POSTGRES_PASSWORD: vehicles   # local-only dev password; real secrets never go in git
+    ports:
+      - "127.0.0.1:5433:5432"       # host 5433 -> container 5432 (5432 is taken on this machine)
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # data survives `docker compose down` (use `down -v` to wipe)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vehicles -d vehicles"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
