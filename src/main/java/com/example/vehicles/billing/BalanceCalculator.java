@@ -1,21 +1,13 @@
 package com.example.vehicles.billing;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
 
-/**
- * YOUR EXERCISES: replace each {@code throw new UnsupportedOperationException(...)} with a real implementation.
- * Run {@code BalanceCalculatorTest}; each nested test class (E1…E7) matches one method below.
- *
- * <p>Why a {@link Clock} in the constructor? If the code called {@code LocalDate.now()} directly, the tests would
- * give different results every day. Injecting a Clock lets tests freeze "today". Always get the current date with
- * {@code LocalDate.now(clock)}, never {@code LocalDate.now()}.
- */
 public class BalanceCalculator {
 
     private final Clock clock;
@@ -23,81 +15,65 @@ public class BalanceCalculator {
     public BalanceCalculator(Clock clock) {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
-
     /**
-     * E1: how many billing weeks have <b>started</b> from {@code startDate} up to and including today.
-     * <ul>
-     *   <li>startDate in the future → 0</li>
-     *   <li>startDate is today → 1 (the first week has started)</li>
-     *   <li>startDate 7 days ago → 2</li>
-     * </ul>
-     * Hints: {@code LocalDate.now(clock)}, {@code isAfter}, {@code ChronoUnit.WEEKS.between(a, b)}.
+     * Calculates what a driver owes for a vehicle: weeks started × weekly rate − payments.
+     * Uses an injected {@link Clock} so "today" can be fixed in tests.
      */
     public long weeksElapsed(LocalDate startDate) {
-        throw new UnsupportedOperationException("TODO E1");
+        LocalDate today = LocalDate.now(clock);
+        if (startDate.isAfter(today)) {
+            return 0;
+        }
+        return ChronoUnit.WEEKS.between(startDate, today) + 1;
     }
 
-    /**
-     * E2: sum of all payment amounts. An empty list → 0.
-     * Hints: {@code stream()}, {@code map(Payment::amount)}, {@code reduce(identity, BigDecimal::add)}.
-     * Question to answer: why must the identity be {@code BigDecimal.ZERO}, and why can't you use {@code +}?
-     */
     public BigDecimal totalPaid(List<Payment> payments) {
-        throw new UnsupportedOperationException("TODO E2");
+        return payments.stream().map(Payment::amount)      // Payment → its BigDecimal amount
+                .reduce(BigDecimal.ZERO, BigDecimal::add);       // combine them all into one value
     }
 
-    /**
-     * E3: amount still owed = weeklyRate × weeksElapsed − totalPaid, with exactly 2 decimal places.
-     * A negative result means the driver is in credit. Reuse E1 and E2.
-     * <ul>
-     *   <li>weeklyRate must be positive, otherwise throw {@link IllegalArgumentException}.</li>
-     * </ul>
-     * Hints: {@code multiply}, {@code BigDecimal.valueOf(long)} (fine for whole numbers; avoid the
-     * {@code valueOf(double)} trap), {@code subtract}, {@code setScale(2, RoundingMode.HALF_EVEN)}.
-     */
     public BigDecimal amountOwed(BigDecimal weeklyRate, LocalDate startDate, List<Payment> payments) {
-        throw new UnsupportedOperationException("TODO E3");
+        // 1. Guard clause: reject bad input first
+        if (weeklyRate.signum() <= 0) {
+            throw new IllegalArgumentException("weeklyRate must be positive but was " + weeklyRate);
+        }
+
+        // 2. What's due: rate × number of weeks
+        BigDecimal due = weeklyRate.multiply(BigDecimal.valueOf(weeksElapsed(startDate)));
+
+        // 3. Owed = due − paid, rounded to 2 decimal places
+        return due.subtract(totalPaid(payments)).setScale(2, RoundingMode.HALF_EVEN);
     }
 
-    /**
-     * E4: the status of one week, given what was due and what was paid.
-     * Nothing paid → MISSED; paid ≥ due → PAID; otherwise → PARTIAL.
-     * Trap: {@code new BigDecimal("100.0").equals(new BigDecimal("100.00"))} is false. Use {@code compareTo}.
-     */
     public WeekStatus statusFor(BigDecimal due, BigDecimal paid) {
-        throw new UnsupportedOperationException("TODO E4");
+        if (paid.signum() == 0) {              // nothing paid (signum: -1, 0 or 1, like E3)
+            return WeekStatus.MISSED;
+        }
+        if (paid.compareTo(due) >= 0) {        // paid >= due ?
+            return WeekStatus.PAID;
+        }
+        return WeekStatus.PARTIAL;            // some paid, but not enough
     }
 
-    /**
-     * E5: the payment with the most recent weekStart, or {@code Optional.empty()} for no payments.
-     * Hints: {@code stream().max(Comparator.comparing(Payment::weekStart))}. Notice that {@code max} already returns an Optional.
-     * Question to answer: why return Optional instead of null?
-     */
     public Optional<Payment> latestPayment(List<Payment> payments) {
-        throw new UnsupportedOperationException("TODO E5");
+        return payments.stream()
+                .max(Comparator.comparing(Payment::weekStart));
     }
 
-    /**
-     * E6: total paid per week, a driver may pay several times in one week. Keys must be in date order.
-     * Hints: {@code Collectors.groupingBy(classifier, mapFactory, downstream)} with {@code TreeMap::new}
-     * and {@code Collectors.reducing(BigDecimal.ZERO, Payment::amount, BigDecimal::add)}.
-     * Question to answer: why does a plain {@code groupingBy} (HashMap) fail the ordering test?
-     */
     public Map<LocalDate, BigDecimal> paidPerWeek(List<Payment> payments) {
-        throw new UnsupportedOperationException("TODO E6");
+        return payments.stream()
+                .collect(Collectors.groupingBy(
+                        Payment::weekStart,                                           // 1. group by week
+                        TreeMap::new,                                                 // 2. sorted map
+                        Collectors.reducing(BigDecimal.ZERO, Payment::amount, BigDecimal::add)));  // 3. sum each week
     }
 
-    /**
-     * E7: a human-readable balance, using a <b>switch expression</b> on {@code owed.signum()}:
-     * <ul>
-     *   <li>positive → "Owes 50.00"</li>
-     *   <li>zero → "Settled"</li>
-     *   <li>negative → "In credit by 20.00" (no minus sign: see {@code abs()} / {@code negate()})</li>
-     * </ul>
-     * Shape: {@code return switch (x) { case 1 -> ...; case 0 -> ...; default -> ...; };}
-     * Use {@code toPlainString()} so large amounts never print as "1E+3".
-     */
     public String describe(BigDecimal owed) {
-        throw new UnsupportedOperationException("TODO E7");
+        return switch (owed.signum()) {
+            case 1  -> "Owes " + owed.toPlainString();
+            case 0  -> "Settled";
+            default -> "In credit by " + owed.negate().toPlainString();    // signum is -1 here
+        };
+
     }
 }
